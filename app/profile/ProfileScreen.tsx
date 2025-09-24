@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,9 @@ import {
   ActivityIndicator,
   StyleSheet,
   Platform,
+  TouchableOpacity,
+  Alert,
+  RefreshControl,
 } from 'react-native';
 import {
   useUserProfile,
@@ -17,31 +20,78 @@ import { getUserAction } from '../store/user/actions';
 import { useAppDispatch } from '../store/hooks';
 import { ContactInfo } from './ContactInfo';
 import { ProfessionInfo } from './ProfessionInfo';
+import { useAuthGuard } from '../auth/hooks/useAuthGuard';
+import { logoutAction } from '../store/auth/actions';
+
+import { clearAuthData } from '../store/auth/slice';
 
 const ProfileScreen = () => {
   const dispatch = useAppDispatch();
-
-  const { loading, error, hasData } = useUserProfile();
+  const { isAuthenticated } = useAuthGuard();
+  const { loading, hasData } = useUserProfile();
   const userName = useUserName();
   const profilePic = useUserProfilePic();
 
+  const [refreshing, setRefreshing] = useState(false);
+
+  const loadUserData = async () => {
+    try {
+      await dispatch(getUserAction());
+    } catch (error) {
+      console.error('Ошибка загрузки профиля:', error);
+    }
+  };
+
   useEffect(() => {
-    dispatch(getUserAction());
-  }, [dispatch]);
+    if (isAuthenticated) {
+      loadUserData();
+    }
+  }, [isAuthenticated, dispatch]);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await loadUserData();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    Alert.alert('Выход из аккаунта', 'Вы уверены, что хотите выйти?', [
+      {
+        text: 'Отмена',
+        style: 'cancel',
+      },
+      {
+        text: 'Выйти',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await dispatch(logoutAction());
+            dispatch(clearAuthData());
+          } catch (error) {
+            console.error('Logout error:', error);
+            Alert.alert('Ошибка', 'Не удалось выйти из аккаунта');
+          }
+        },
+      },
+    ]);
+  };
+
+  if (!isAuthenticated) {
+    return (
+      <View style={styles.center}>
+        <Text>Доступ запрещен. Пожалуйста, авторизуйтесь.</Text>
+      </View>
+    );
+  }
 
   if (loading) {
     return (
       <View style={styles.center}>
         <ActivityIndicator size="large" color="#0000ff" />
         <Text>Загрузка профиля...</Text>
-      </View>
-    );
-  }
-
-  if (error) {
-    return (
-      <View style={styles.center}>
-        <Text style={styles.error}>Ошибка: {error}</Text>
       </View>
     );
   }
@@ -55,7 +105,12 @@ const ProfileScreen = () => {
   }
 
   return (
-    <ScrollView style={styles.container}>
+    <ScrollView
+      style={styles.container}
+      refreshControl={
+        <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
+      }
+    >
       <View style={styles.avatarSection}>
         {profilePic ? (
           <Image source={{ uri: profilePic }} style={styles.avatar} />
@@ -70,25 +125,22 @@ const ProfileScreen = () => {
       </View>
 
       <ContactInfo />
-
       <ProfessionInfo />
+      <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
+        <Text style={styles.logoutButtonText}>Выйти</Text>
+      </TouchableOpacity>
     </ScrollView>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
     backgroundColor: 'white',
   },
   center: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  error: {
-    color: 'red',
-    fontSize: 16,
   },
   avatarSection: {
     alignItems: 'center',
@@ -118,16 +170,17 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: 'bold',
     marginTop: 10,
+    marginBottom: 20,
   },
-  section: {
-    backgroundColor: 'white',
-    marginBottom: 10,
-    padding: 15,
+  logoutButton: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingBottom: 40,
   },
-  sectionTitle: {
-    fontSize: 18,
+  logoutButtonText: {
+    color: 'red',
+    fontSize: 16,
     fontWeight: 'bold',
-    marginBottom: 10,
   },
 });
 

@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { mutate } from '../ApolloManager';
 import { AUTH } from './mutation';
+import { Alert } from 'react-native';
 
 export type ExecuterAuthenticateInput = {
   input: {
@@ -38,6 +39,7 @@ const executerAuthenticate = async (variables: ExecuterAuthenticateInput) => {
       token: executerAuthenticate.token,
     };
   } catch (error) {
+    Alert.alert('Ошибка', (error as Error).message);
     return Promise.reject(error);
   }
 };

@@ -61,12 +61,11 @@ const AuthScreen = () => {
             password: password,
           },
         }),
-      ).unwrap();
+      );
 
       navigation.navigate('profile');
     } catch (error) {
       console.error('Auth error:', error);
-      Alert.alert('Ошибка', 'Пожалуйста, введите верные данные');
     }
   };
 
